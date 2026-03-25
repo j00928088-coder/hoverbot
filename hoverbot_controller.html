@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>HoverBot Controller</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg:       #0a0c10;
+    --panel:    #111520;
+    --border:   #1e2a3a;
+    --accent:   #00e5ff;
+    --accent2:  #ff3d71;
+    --green:    #00ff88;
+    --orange:   #ff9500;
+    --text:     #c8d8e8;
+    --dim:      #3a4a5a;
+    --glow:     0 0 18px rgba(0,229,255,0.4);
+    --glow2:    0 0 18px rgba(255,61,113,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Grid background ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Header ── */
+  header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px 8px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #0d1018 0%, transparent 100%);
+  }
+
+  .logo {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-shadow: var(--glow);
+  }
+  .logo span { color: var(--accent2); }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+  }
+
+  #status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--dim);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  #status-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  #status-dot.connecting { background: var(--orange); animation: pulse 1s infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  #status-text { color: var(--dim); transition: color 0.3s; }
+  #status-text.connected { color: var(--green); }
+
+  /* ── Connect button ── */
+  #connect-btn {
+    background: linear-gradient(135deg, var(--accent), #0088aa);
+    color: #000;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    box-shadow: var(--glow);
+    transition: all 0.2s;
+  }
+  #connect-btn:active { transform: scale(0.96); }
+  #connect-btn.connected {
+    background: linear-gradient(135deg, var(--accent2), #aa0030);
+    box-shadow: var(--glow2);
+  }
+
+  /* ── Main layout ── */
+  main {
+    flex: 1;
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    overflow: hidden;
+  }
+
+  /* ── Telemetry strip ── */
+  .telemetry {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .tele-item {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .tele-label {
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+  .tele-val {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 16px;
+    color: var(--accent);
+    line-height: 1.2;
+  }
+
+  /* ── Controls row ── */
+  .controls-row {
+    display: flex;
+    gap: 12px;
+    flex: 1;
+    align-items: center;
+  }
+
+  /* ── Joystick ── */
+  .joystick-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .joystick-label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  #joystick-base {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #1a2535, #0d1018);
+    border: 2px solid var(--border);
+    box-shadow: inset 0 4px 20px rgba(0,0,0,0.5), 0 0 30px rgba(0,229,255,0.05);
+    position: relative;
+    touch-action: none;
+  }
+
+  /* Crosshair lines */
+  #joystick-base::before,
+  #joystick-base::after {
+    content: '';
+    position: absolute;
+    background: var(--border);
+  }
+  #joystick-base::before {
+    width: 1px; height: 100%;
+    left: 50%; transform: translateX(-50%);
+  }
+  #joystick-base::after {
+    height: 1px; width: 100%;
+    top: 50%; transform: translateY(-50%);
+  }
+
+  #joystick-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #2a4060, #0d1825);
+    border: 2px solid var(--accent);
+    box-shadow: var(--glow), inset 0 2px 6px rgba(255,255,255,0.1);
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    transition: box-shadow 0.15s;
+    pointer-events: none;
+  }
+  #joystick-thumb.active {
+    box-shadow: 0 0 28px rgba(0,229,255,0.7), inset 0 2px 6px rgba(255,255,255,0.1);
+  }
+
+  /* ── Button pad ── */
+  .btn-pad {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .ctrl-btn {
+    border: none;
+    border-radius: 10px;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    transition: all 0.1s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .ctrl-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: white;
+    opacity: 0;
+    transition: opacity 0.1s;
+    border-radius: inherit;
+  }
+  .ctrl-btn:active::after { opacity: 0.1; }
+  .ctrl-btn:active { transform: scale(0.94); }
+
+  .ctrl-btn .btn-icon { font-size: 20px; line-height: 1; }
+  .ctrl-btn .btn-label { font-size: 9px; letter-spacing: 2px; opacity: 0.7; }
+
+  /* Direction buttons */
+  .dir-btn {
+    width: 64px; height: 64px;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    color: var(--text);
+    font-size: 24px;
+  }
+  .dir-btn:active, .dir-btn.pressed {
+    background: rgba(0,229,255,0.15);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: var(--glow);
+  }
+
+  /* Brake button */
+  .brake-btn {
+    width: 100%;
+    height: 52px;
+    background: linear-gradient(135deg, #2a0a0a, #1a0505);
+    border: 1.5px solid #5a1010;
+    color: var(--accent2);
+    font-size: 14px;
+    letter-spacing: 3px;
+  }
+  .brake-btn:active {
+    background: linear-gradient(135deg, #5a0a0a, #3a0505);
+    border-color: var(--accent2);
+    box-shadow: var(--glow2);
+  }
+
+  /* Release button */
+  .release-btn {
+    width: 100%;
+    height: 40px;
+    background: linear-gradient(135deg, #0a2a0a, #051505);
+    border: 1.5px solid #105a10;
+    color: var(--green);
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+  .release-btn:active {
+    background: linear-gradient(135deg, #0a4a0a, #052505);
+    box-shadow: 0 0 16px rgba(0,255,136,0.4);
+  }
+
+  /* ── Speed slider ── */
+  .speed-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+  }
+
+  .speed-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .speed-title {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+  #speed-display {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 18px;
+    color: var(--accent);
+  }
+
+  #speed-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--border);
+    outline: none;
+  }
+  #speed-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #0088aa);
+    box-shadow: var(--glow);
+    cursor: pointer;
+  }
+
+  /* ── Special buttons ── */
+  .special-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .special-btn {
+    height: 44px;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .special-btn:active { transform: scale(0.96); }
+
+  .special-btn.spin {
+    border-color: var(--orange);
+    color: var(--orange);
+  }
+  .special-btn.spin:active { background: rgba(255,149,0,0.15); box-shadow: 0 0 16px rgba(255,149,0,0.4); }
+
+  .special-btn.patrol {
+    border-color: #aa44ff;
+    color: #aa44ff;
+  }
+  .special-btn.patrol:active { background: rgba(170,68,255,0.15); box-shadow: 0 0 16px rgba(170,68,255,0.4); }
+
+  /* ── Log console ── */
+  #log {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    height: 62px;
+    overflow-y: auto;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--dim);
+  }
+  #log p { line-height: 1.6; }
+  #log p.tx { color: var(--accent); }
+  #log p.rx { color: var(--green); }
+  #log p.err { color: var(--accent2); }
+
+  /* ── Overlay when disconnected ── */
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,12,16,0.92);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    backdrop-filter: blur(6px);
+  }
+  #overlay.hidden { display: none; }
+
+  .overlay-icon { font-size: 56px; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
+
+  .overlay-title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-shadow: var(--glow);
+  }
+  .overlay-sub {
+    font-size: 13px;
+    color: var(--dim);
+    letter-spacing: 1px;
+    text-align: center;
+    padding: 0 40px;
+    line-height: 1.7;
+  }
+
+  #overlay-connect-btn {
+    background: linear-gradient(135deg, var(--accent), #0088aa);
+    color: #000;
+    border: none;
+    border-radius: 10px;
+    padding: 14px 40px;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    box-shadow: var(--glow);
+    transition: all 0.2s;
+  }
+  #overlay-connect-btn:active { transform: scale(0.96); }
+
+  .ble-note {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--dim);
+    text-align: center;
+    padding: 0 30px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Disconnect overlay -->
+<div id="overlay">
+  <div class="overlay-icon">🤖</div>
+  <div class="overlay-title">HOVERBOT</div>
+  <div class="overlay-sub">Tap connect to pair with your<br>ESP32 over Bluetooth LE</div>
+  <button id="overlay-connect-btn" onclick="connectBLE()">CONNECT</button>
+  <div class="ble-note">Make sure HoverBot is powered on<br>and within Bluetooth range</div>
+</div>
+
+<!-- Header -->
+<header>
+  <div class="logo">HOVER<span>BOT</span></div>
+  <div class="status-bar">
+    <div id="status-dot"></div>
+    <span id="status-text">DISCONNECTED</span>
+  </div>
+  <button id="connect-btn" onclick="connectBLE()">CONNECT</button>
+</header>
+
+<main>
+
+  <!-- Telemetry -->
+  <div class="telemetry">
+    <div class="tele-item">
+      <div class="tele-label">SPEED</div>
+      <div class="tele-val" id="t-speed">0%</div>
+    </div>
+    <div class="tele-item">
+      <div class="tele-label">DIR</div>
+      <div class="tele-val" id="t-dir">FWD</div>
+    </div>
+    <div class="tele-item">
+      <div class="tele-label">BRAKE</div>
+      <div class="tele-val" id="t-brake" style="color:var(--accent2)">ON</div>
+    </div>
+    <div class="tele-item">
+      <div class="tele-label">MODE</div>
+      <div class="tele-val" id="t-mode">IDLE</div>
+    </div>
+  </div>
+
+  <!-- Controls row: joystick + button pad -->
+  <div class="controls-row">
+
+    <!-- Joystick -->
+    <div class="joystick-wrap">
+      <div class="joystick-label">JOYSTICK</div>
+      <div id="joystick-base">
+        <div id="joystick-thumb"></div>
+      </div>
+    </div>
+
+    <!-- Button pad -->
+    <div class="btn-pad">
+      <!-- Forward -->
+      <div class="btn-row">
+        <button class="ctrl-btn dir-btn" id="btn-fwd" onpointerdown="holdCmd('d0','FWD')" onpointerup="releaseDir()" onpointerleave="releaseDir()">
+          <span class="btn-icon">▲</span>
+          <span class="btn-label">FWD</span>
+        </button>
+      </div>
+      <!-- Left / Right -->
+      <div class="btn-row">
+        <button class="ctrl-btn dir-btn" id="btn-left" onpointerdown="turnLeft()" onpointerup="stopTurn()" onpointerleave="stopTurn()">
+          <span class="btn-icon">◀</span>
+          <span class="btn-label">LEFT</span>
+        </button>
+        <button class="ctrl-btn dir-btn" id="btn-right" onpointerdown="turnRight()" onpointerup="stopTurn()" onpointerleave="stopTurn()">
+          <span class="btn-icon">▶</span>
+          <span class="btn-label">RIGHT</span>
+        </button>
+      </div>
+      <!-- Back -->
+      <div class="btn-row">
+        <button class="ctrl-btn dir-btn" id="btn-rev" onpointerdown="holdCmd('d1','REV')" onpointerup="releaseDir()" onpointerleave="releaseDir()">
+          <span class="btn-icon">▼</span>
+          <span class="btn-label">REV</span>
+        </button>
+      </div>
+      <!-- Brake / Release -->
+      <button class="ctrl-btn brake-btn" onclick="sendCmd('b')">⛔ BRAKE</button>
+      <button class="ctrl-btn release-btn" onclick="releaseAndGo()">✅ RELEASE</button>
+    </div>
+  </div>
+
+  <!-- Speed slider -->
+  <div class="speed-wrap">
+    <div class="speed-header">
+      <span class="speed-title">SPEED</span>
+      <span id="speed-display">21%</span>
+    </div>
+    <input type="range" id="speed-slider" min="0" max="255" value="55"
+      oninput="updateSpeed(this.value)" onchange="applySpeed(this.value)">
+  </div>
+
+  <!-- Special commands -->
+  <div class="special-row">
+    <button class="special-btn spin" onclick="sendCmd('spin360')">🔄 SPIN 360</button>
+    <button class="special-btn patrol" onclick="sendCmd('patrol')">🚔 PATROL</button>
+  </div>
+
+  <!-- Log -->
+  <div id="log"><p>Waiting for connection...</p></div>
+
+</main>
+
+<script>
+// ── BLE UUIDs (must match ESP32 code) ──────────────────────
+const SERVICE_UUID  = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const TX_UUID       = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // ESP32 → phone (notify)
+const RX_UUID       = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // phone → ESP32 (write)
+
+let bleDevice     = null;
+let rxChar        = null;
+let connected     = false;
+let currentSpeed  = 55;
+let brakeOn       = true;
+let currentDir    = 'FWD';
+let holdInterval  = null;
+
+// ── Log helper ──────────────────────────────────────────────
+function log(msg, type='') {
+  const el = document.getElementById('log');
+  const p = document.createElement('p');
+  if (type) p.classList.add(type);
+  p.textContent = msg;
+  el.appendChild(p);
+  el.scrollTop = el.scrollHeight;
+  // Keep max 30 lines
+  while (el.children.length > 30) el.removeChild(el.firstChild);
+}
+
+// ── Connect BLE ─────────────────────────────────────────────
+async function connectBLE() {
+  if (!navigator.bluetooth) {
+    log('Web Bluetooth not supported. Use Safari 16.4+ on iPhone.', 'err');
+    alert('Use Safari on iPhone iOS 16.4 or newer for Web Bluetooth.');
+    return;
+  }
+  try {
+    setStatus('connecting');
+    log('Scanning for HoverBot...');
+
+    bleDevice = await navigator.bluetooth.requestDevice({
+      filters: [{ name: 'HoverBot' }],
+      optionalServices: [SERVICE_UUID]
+    });
+
+    bleDevice.addEventListener('gattserverdisconnected', onDisconnect);
+
+    const server  = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    rxChar        = await service.getCharacteristic(RX_UUID);
+    const txChar  = await service.getCharacteristic(TX_UUID);
+
+    await txChar.startNotifications();
+    txChar.addEventListener('characteristicvaluechanged', onReceive);
+
+    setStatus('connected');
+    log('Connected to HoverBot!', 'rx');
+    document.getElementById('overlay').classList.add('hidden');
+
+    // Send release brake on connect so user is ready
+    await sendCmd('r');
+
+  } catch (e) {
+    setStatus('disconnected');
+    log('Connection failed: ' + e.message, 'err');
+  }
+}
+
+function onDisconnect() {
+  setStatus('disconnected');
+  log('HoverBot disconnected!', 'err');
+  document.getElementById('overlay').classList.remove('hidden');
+}
+
+function onReceive(event) {
+  const val = new TextDecoder().decode(event.target.value);
+  log('← ' + val, 'rx');
+  // Parse telemetry from status responses
+  if (val.includes('Brake: RELEASED')) { brakeOn = false; updateBrakeTele(false); }
+  if (val.includes('Brake: ON'))       { brakeOn = true;  updateBrakeTele(true); }
+  if (val.includes('FORWARD'))         { currentDir = 'FWD'; document.getElementById('t-dir').textContent = 'FWD'; }
+  if (val.includes('REVERSE'))         { currentDir = 'REV'; document.getElementById('t-dir').textContent = 'REV'; }
+  if (val.includes('SPIN'))            { document.getElementById('t-mode').textContent = 'SPIN'; }
+  if (val.includes('PATROL'))          { document.getElementById('t-mode').textContent = 'PATROL'; }
+  if (val.includes('Done') || val.includes('Braked')) { document.getElementById('t-mode').textContent = 'IDLE'; }
+}
+
+// ── Send command ────────────────────────────────────────────
+async function sendCmd(cmd) {
+  if (!rxChar || !connected) { log('Not connected', 'err'); return; }
+  try {
+    const encoder = new TextEncoder();
+    await rxChar.writeValue(encoder.encode(cmd + '\n'));
+    log('→ ' + cmd, 'tx');
+  } catch (e) {
+    log('Send error: ' + e.message, 'err');
+  }
+}
+
+// ── Status UI ───────────────────────────────────────────────
+function setStatus(state) {
+  const dot  = document.getElementById('status-dot');
+  const txt  = document.getElementById('status-text');
+  const btn  = document.getElementById('connect-btn');
+  dot.className = state;
+  txt.className = state;
+  connected = (state === 'connected');
+  if (state === 'connected') {
+    txt.textContent = 'CONNECTED';
+    btn.textContent = 'DISCONNECT';
+    btn.classList.add('connected');
+    btn.onclick = disconnectBLE;
+  } else if (state === 'connecting') {
+    txt.textContent = 'CONNECTING';
+    btn.textContent = 'CANCEL';
+  } else {
+    txt.textContent = 'DISCONNECTED';
+    btn.textContent = 'CONNECT';
+    btn.classList.remove('connected');
+    btn.onclick = connectBLE;
+  }
+}
+
+function disconnectBLE() {
+  if (bleDevice && bleDevice.gatt.connected) {
+    bleDevice.gatt.disconnect();
+  }
+}
+
+// ── Speed ───────────────────────────────────────────────────
+function updateSpeed(val) {
+  currentSpeed = parseInt(val);
+  const pct = Math.round((currentSpeed * 100) / 255);
+  document.getElementById('speed-display').textContent = pct + '%';
+  document.getElementById('t-speed').textContent = pct + '%';
+}
+
+function applySpeed(val) {
+  if (!brakeOn) sendCmd('s' + val);
+}
+
+// ── Direction buttons ────────────────────────────────────────
+function holdCmd(cmd, dirLabel) {
+  clearInterval(holdInterval);
+  if (brakeOn) { sendCmd('r'); brakeOn = false; updateBrakeTele(false); }
+  sendCmd(cmd === 'd0' ? 'd0' : 'd1');
+  sendCmd('s' + currentSpeed);
+  currentDir = dirLabel;
+  document.getElementById('t-dir').textContent = dirLabel;
+  document.getElementById('t-mode').textContent = 'DRIVE';
+  document.getElementById('btn-' + (cmd === 'd0' ? 'fwd' : 'rev')).classList.add('pressed');
+}
+
+function releaseDir() {
+  clearInterval(holdInterval);
+  sendCmd('s0');
+  document.getElementById('t-mode').textContent = 'IDLE';
+  document.getElementById('btn-fwd').classList.remove('pressed');
+  document.getElementById('btn-rev').classList.remove('pressed');
+}
+
+function turnLeft() {
+  if (brakeOn) { sendCmd('r'); brakeOn = false; updateBrakeTele(false); }
+  sendCmd('d0');
+  // Left turn: M1 slower, M2 faster
+  const lo = Math.max(0, Math.round(currentSpeed * 0.3));
+  const hi = currentSpeed;
+  sendCmd('s1' + lo);
+  sendCmd('s2' + hi);
+  document.getElementById('t-mode').textContent = 'LEFT';
+  document.getElementById('btn-left').classList.add('pressed');
+}
+
+function turnRight() {
+  if (brakeOn) { sendCmd('r'); brakeOn = false; updateBrakeTele(false); }
+  sendCmd('d0');
+  const lo = Math.max(0, Math.round(currentSpeed * 0.3));
+  const hi = currentSpeed;
+  sendCmd('s1' + hi);
+  sendCmd('s2' + lo);
+  document.getElementById('t-mode').textContent = 'RIGHT';
+  document.getElementById('btn-right').classList.add('pressed');
+}
+
+function stopTurn() {
+  sendCmd('s0');
+  document.getElementById('t-mode').textContent = 'IDLE';
+  document.getElementById('btn-left').classList.remove('pressed');
+  document.getElementById('btn-right').classList.remove('pressed');
+}
+
+function releaseAndGo() {
+  sendCmd('r');
+  brakeOn = false;
+  updateBrakeTele(false);
+}
+
+function updateBrakeTele(on) {
+  const el = document.getElementById('t-brake');
+  el.textContent = on ? 'ON' : 'OFF';
+  el.style.color = on ? 'var(--accent2)' : 'var(--green)';
+}
+
+// ── JOYSTICK ────────────────────────────────────────────────
+const base  = document.getElementById('joystick-base');
+const thumb = document.getElementById('joystick-thumb');
+const RADIUS = 52;
+let joystickActive = false;
+let jsInterval = null;
+let lastJsCmd = '';
+
+base.addEventListener('touchstart', jsStart, { passive: false });
+base.addEventListener('touchmove',  jsMove,  { passive: false });
+base.addEventListener('touchend',   jsEnd,   { passive: false });
+
+function jsStart(e) {
+  e.preventDefault();
+  joystickActive = true;
+  thumb.classList.add('active');
+  if (brakeOn) { sendCmd('r'); brakeOn = false; updateBrakeTele(false); }
+  jsInterval = setInterval(jsSendCmds, 120);
+}
+
+function jsMove(e) {
+  e.preventDefault();
+  if (!joystickActive) return;
+  const rect   = base.getBoundingClientRect();
+  const cx     = rect.left + rect.width  / 2;
+  const cy     = rect.top  + rect.height / 2;
+  const touch  = e.touches[0];
+  let   dx     = touch.clientX - cx;
+  let   dy     = touch.clientY - cy;
+  const dist   = Math.sqrt(dx*dx + dy*dy);
+  if (dist > RADIUS) { dx *= RADIUS/dist; dy *= RADIUS/dist; }
+  thumb.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+
+  // Store normalized values
+  base._jx = dx / RADIUS;   // -1 to 1 (left/right)
+  base._jy = -dy / RADIUS;  // -1 to 1 (back/fwd)
+}
+
+function jsEnd(e) {
+  e.preventDefault();
+  joystickActive = false;
+  thumb.classList.remove('active');
+  thumb.style.transform = 'translate(-50%, -50%)';
+  base._jx = 0; base._jy = 0;
+  clearInterval(jsInterval);
+  sendCmd('s0');
+  document.getElementById('t-mode').textContent = 'IDLE';
+}
+
+function jsSendCmds() {
+  const jx = base._jx || 0;
+  const jy = base._jy || 0;
+  if (Math.abs(jx) < 0.1 && Math.abs(jy) < 0.1) { sendCmd('s0'); return; }
+
+  // Forward/reverse from Y axis
+  const fwd = jy >= 0;
+  const speed = Math.round(Math.abs(jy) * currentSpeed);
+
+  // Differential steering from X axis
+  const turn = jx;
+  let s1 = speed, s2 = speed;
+  if (turn > 0.1)       { s1 = Math.round(speed * (1 - turn)); }
+  else if (turn < -0.1) { s2 = Math.round(speed * (1 + turn)); }
+  s1 = Math.max(0, Math.min(255, s1));
+  s2 = Math.max(0, Math.min(255, s2));
+
+  const cmd = `${fwd ? 'd0' : 'd1'}|s1${s1}|s2${s2}`;
+  if (cmd !== lastJsCmd) {
+    lastJsCmd = cmd;
+    sendCmd(fwd ? 'd0' : 'd1');
+    sendCmd('s1' + s1);
+    sendCmd('s2' + s2);
+    document.getElementById('t-mode').textContent = fwd ? 'FWD' : 'REV';
+    document.getElementById('t-dir').textContent  = fwd ? 'FWD' : 'REV';
+    const pct = Math.round((Math.max(s1,s2) * 100) / 255);
+    document.getElementById('t-speed').textContent = pct + '%';
+  }
+}
+</script>
+</body>
+</html>
